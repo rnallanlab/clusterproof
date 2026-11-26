@@ -356,3 +356,8 @@ uv run mypy                                          # strict type checks
 The target architecture (planned; most of it is not built yet):
 
 ![Planned architecture: a controller CLI dispatches test plugins to every node over SSH, Kubernetes Jobs or Slurm; plugins run against real hardware or the simulation lab; results are stored, evaluated against baselines and turned into a report and certificate](docs/engineering/images/architecture.png)
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE). The lab's GPU Operator and NVSentinel values and
+sample workload are adapted from NVIDIA's k8s-test-infra (also Apache-2.0); their headers are kept.

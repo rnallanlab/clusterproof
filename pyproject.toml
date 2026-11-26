@@ -4,6 +4,8 @@ version = "0.1.0"
 description = "Prove a GPU cluster is healthy before real work runs on it."
 readme = "README.md"
 requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 dependencies = [
     "jinja2>=3.1.6",
     "pydantic>=2.14.4",
