@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClusterProof · {{ r.name }} · {{ r.verdict.value | upper }}</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e2dc;
+    --pass: #1f7a4d; --pass-bg: #e6f4ec;
+    --review: #9a6200; --review-bg: #fdf3e1;
+    --fail: #b3261e; --fail-bg: #fbe9e7;
+    --open: #4b5563; --open-bg: #eef0f3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --card: #1f1f1d; --text: #ecebe6; --muted: #a09f98; --line: #34332f;
+      --pass: #5fd39a; --pass-bg: #173326;
+      --review: #f2b75b; --review-bg: #3a2c12;
+      --fail: #ff8a80; --fail-bg: #3d1b18;
+      --open: #b8c0cc; --open-bg: #2a2d33;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 32px 16px 64px; }
+  header .brand { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  h1 { font-size: 26px; margin: 4px 0 2px; }
+  .meta { color: var(--muted); font-size: 13px; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .sim { background: var(--review-bg); color: var(--review); margin-left: 6px; }
+
+  .verdict { margin: 24px 0; padding: 20px 24px; border-radius: 14px; display: flex; gap: 20px; align-items: center; }
+  .verdict.pass { background: var(--pass-bg); color: var(--pass); }
+  .verdict.review { background: var(--review-bg); color: var(--review); }
+  .verdict.fail { background: var(--fail-bg); color: var(--fail); }
+  .verdict .word { font-size: 34px; font-weight: 800; letter-spacing: .02em; }
+  .verdict .line { font-size: 17px; font-weight: 500; color: var(--text); }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 32px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .stat .n { font-size: 28px; font-weight: 700; line-height: 1.1; }
+  .stat .l { color: var(--muted); font-size: 13px; }
+  .stat.confirmed .n { color: var(--fail); }
+  .stat.likely .n { color: var(--review); }
+  .stat.open .n { color: var(--open); }
+
+  h2 { font-size: 18px; margin: 32px 0 12px; }
+  .finding { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--open);
+             border-radius: 12px; padding: 16px 20px; margin-bottom: 12px; }
+  .finding.confirmed { border-left-color: var(--fail); }
+  .finding.likely { border-left-color: var(--review); }
+  .finding .top { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .finding .title { font-weight: 650; font-size: 16px; }
+  .pill { text-transform: uppercase; font-size: 11px; letter-spacing: .06em; padding: 2px 8px; border-radius: 999px; font-weight: 700; }
+  .pill.confirmed { background: var(--fail-bg); color: var(--fail); }
+  .pill.likely { background: var(--review-bg); color: var(--review); }
+  .pill.open { background: var(--open-bg); color: var(--open); }
+  .pill.pass { background: var(--pass-bg); color: var(--pass); }
+  .pill.review { background: var(--review-bg); color: var(--review); }
+  .pill.fail { background: var(--fail-bg); color: var(--fail); }
+  details.node { margin-bottom: 12px; }
+  details.node summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+  details.node summary .pill { margin-left: 8px; }
+  .finding .where { color: var(--muted); font-size: 13px; }
+  .finding ul { margin: 8px 0; padding-left: 20px; }
+  .finding .next { background: var(--bg); border-radius: 8px; padding: 8px 12px; font-size: 14px; }
+  .finding .next b { font-weight: 650; }
+  .none { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; color: var(--pass); }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line);
+          border-radius: 12px; overflow: hidden; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  tr:last-child td { border-bottom: none; }
+  td.num { font-variant-numeric: tabular-nums; }
+  .ok { color: var(--pass); font-weight: 600; }
+  .bad { color: var(--fail); font-weight: 600; }
+  .na { color: var(--muted); }
+  .scroll { overflow-x: auto; }
+  footer { margin-top: 40px; color: var(--muted); font-size: 12px; }
+
+  @media (max-width: 640px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .verdict { flex-direction: column; align-items: flex-start; gap: 4px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand">ClusterProof · GPU health report</div>
+    <h1>{{ r.name }}</h1>
+    <div class="meta">
+      {{ r.started_at.strftime("%b %d, %Y %H:%M UTC") }} · profile <code>{{ r.profile }}</code> · backend <code>{{ r.backend }}</code>
+      {% if r.simulated %}<span class="badge sim">Simulated data{% if r.nodes | length == 1 and r.nodes[0].scenario %}: {{ r.nodes[0].scenario }}{% endif %}</span>{% endif %}
+    </div>
+  </header>
+
+  <section class="verdict {{ r.verdict.value }}">
+    <div class="word">{{ r.verdict.value | upper }}</div>
+    <div class="line">{{ headline }}</div>
+  </section>
+
+  <section class="stats">
+    <div class="stat"><div class="n">{{ r.gpu_count }}</div><div class="l">GPUs checked{% if r.nodes | length > 1 %} · {{ r.nodes | length }} nodes{% endif %}</div></div>
+    <div class="stat confirmed"><div class="n">{{ r.count(Status.CONFIRMED) }}</div><div class="l">Confirmed · fix before use</div></div>
+    <div class="stat likely"><div class="n">{{ r.count(Status.LIKELY) }}</div><div class="l">Likely · investigate</div></div>
+    <div class="stat open"><div class="n">{{ r.count(Status.OPEN) }}</div><div class="l">Open · could not check</div></div>
+  </section>
+
+  {% if r.nodes | length > 1 %}
+  <h2>Nodes</h2>
+  <div class="scroll"><table>
+    <tr><th>Node</th>{% if r.simulated %}<th>Scenario</th>{% endif %}<th>GPUs</th><th>Verdict</th><th>Confirmed</th><th>Likely</th><th>Open</th></tr>
+    {% for n in r.nodes %}
+    <tr>
+      <td><code>{{ n.node }}</code></td>
+      {% if r.simulated %}<td>{{ n.scenario or "" }}</td>{% endif %}
+      <td class="num">{{ n.gpus | length }}</td>
+      <td><span class="pill {{ n.verdict.value }}">{{ n.verdict.value }}</span></td>
+      <td class="num">{{ n.count(Status.CONFIRMED) }}</td>
+      <td class="num">{{ n.count(Status.LIKELY) }}</td>
+      <td class="num">{{ n.count(Status.OPEN) }}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% endif %}
+
+  <h2>Findings</h2>
+  {% for f in r.sorted_findings() %}
+  <article class="finding {{ f.status.value }}">
+    <div class="top">
+      <span class="pill {{ f.status.value }}">{{ f.status.value }}</span>
+      <span class="title">{{ f.title }}</span>
+    </div>
+    <div class="where">{{ f.node }}{% if f.gpu_index is not none %} · GPU {{ f.gpu_index }}{% endif %} · check <code>{{ f.check }}</code></div>
+    <ul>
+      {% for e in f.evidence %}<li>{{ e }}</li>{% endfor %}
+    </ul>
+    <div class="next"><b>Next step:</b> {{ f.next_step | codeify }}</div>
+  </article>
+  {% else %}
+  <div class="none">No findings. Every check passed on every GPU.</div>
+  {% endfor %}
+
+  <h2>What was checked</h2>
+  <div class="scroll"><table>
+    <tr><th>Check</th><th>Requirement</th><th>Result</th></tr>
+    {% for c, failed in r.check_summary() %}
+    <tr><td><code>{{ c.check }}</code></td><td>{{ c.description }}</td>
+        <td class="{{ 'bad' if failed else 'ok' }}">{% if not failed %}Passed{% elif r.nodes | length == 1 and failed == [r.nodes[0].node] %}Has findings{% else %}Findings: {{ failed | join(", ") }}{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>
+
+  <h2>GPUs</h2>
+  {% for n in r.nodes %}
+  {% set multi = r.nodes | length > 1 %}
+  {% if multi %}<details class="node"{% if n.findings %} open{% endif %}><summary>{{ n.node }} · {{ n.gpus | length }} GPUs <span class="pill {{ n.verdict.value }}">{{ n.verdict.value }}</span></summary>{% endif %}
+  <div class="scroll"><table>
+    <tr><th>#</th><th>Model</th><th>Driver</th><th>Temp</th><th>Power</th><th>Cap</th><th>Throttle</th><th>ECC uncorr.</th></tr>
+    {% for g in n.gpus %}
+    <tr>
+      <td class="num">{{ g.index }}</td>
+      <td>{{ g.name }}</td>
+      <td><code>{{ g.driver_version }}</code></td>
+      <td class="num">{% if g.temperature_c is none %}<span class="na">n/a</span>{% else %}{{ "%.0f" | format(g.temperature_c) }} °C{% endif %}</td>
+      <td class="num">{% if g.power_draw_w is none %}<span class="na">n/a</span>{% else %}{{ "%.0f" | format(g.power_draw_w) }} W{% endif %}</td>
+      <td class="num">{% if g.power_limit_w is none %}<span class="na">n/a</span>{% else %}{{ "%.0f" | format(g.power_limit_w) }} W{% endif %}</td>
+      <td>{% if g.hw_thermal_slowdown or g.sw_thermal_slowdown %}<span class="bad">active</span>{% else %}none{% endif %}</td>
+      <td class="num">{% if g.ecc_uncorrected is none %}<span class="na">n/a</span>{% else %}{{ g.ecc_uncorrected }}{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% if multi %}</details>{% endif %}
+  {% endfor %}
+
+  <footer>Generated by ClusterProof {{ version }}.{% if r.simulated %} This report uses simulated GPU data and says nothing about real hardware.{% endif %}</footer>
+</main>
+</body>
+</html>

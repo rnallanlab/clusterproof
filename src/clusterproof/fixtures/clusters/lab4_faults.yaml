@@ -1,0 +1,6 @@
+description: Four 8x H100 nodes with planted faults on three of them (F1, F3, F5).
+nodes:
+  node-01: healthy
+  node-02: xid_fell_off_bus
+  node-03: thermal_throttle
+  node-04: driver_mismatch

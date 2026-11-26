@@ -1,0 +1,153 @@
+# ClusterProof lab topology page: read-only, served at http://localhost:3001
+# (NodePort 30301, published by kind's extraPortMappings in lab/kind-cluster.yaml).
+# Code comes from the ConfigMap "topology-page" (server.py + index.html), created by deploy.sh.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: lab-topology
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: topology-page
+  namespace: lab-topology
+---
+# View only: the page can read these objects and nothing else, and can change nothing.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: lab-topology-read
+rules:
+  - apiGroups: [""]
+    resources: [nodes, pods, events]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: lab-topology-read
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: lab-topology-read
+subjects:
+  - kind: ServiceAccount
+    name: topology-page
+    namespace: lab-topology
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: topology-page
+  namespace: lab-topology
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: topology-page }
+  template:
+    metadata:
+      labels: { app: topology-page }
+    spec:
+      serviceAccountName: topology-page
+      # Same rule as monitoring: stay on the control plane, which NVSentinel never drains.
+      nodeSelector:
+        node-role.kubernetes.io/control-plane: ""
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: page
+          image: python:3.12-slim
+          command: ["python3", "-u", "/app/server.py"]
+          env:
+            - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
+            - { name: CLUSTER_NAME, value: clusterproof-demo-cluster }
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 20m, memory: 48Mi }
+            limits: { memory: 160Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: app, mountPath: /app, readOnly: true }
+      volumes:
+        - name: app
+          configMap: { name: topology-page }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: topology-page
+  namespace: lab-topology
+spec:
+  type: NodePort
+  selector: { app: topology-page }
+  ports:
+    - { name: http, port: 80, targetPort: http, nodePort: 30301 }
+---
+# Per-server topology collector: runs read-only nvidia-smi / InfiniBand tools on each
+# Mokka GPU server. Mokka's opt-in annotations give it the server's mock GPUs and
+# InfiniBand cards for monitoring without taking a GPU allocation. No Kubernetes
+# credentials (token not mounted). The page reads it at <pod IP>:8081/topology.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: topology-collector
+  namespace: lab-topology
+spec:
+  selector:
+    matchLabels: { app: topology-collector }
+  # Lab only: restart every server's collector at once instead of one server at a time.
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: "100%" }
+  template:
+    metadata:
+      labels: { app: topology-collector }
+      annotations:
+        nvml-mock.nvidia.com/devices: "true"
+        nvml-mock.nvidia.com/infiniband: "true"
+    spec:
+      automountServiceAccountToken: false
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - { key: lab.clusterproof/mock-gpu, operator: Exists }
+      containers:
+        - name: collector
+          image: python:3.12-slim
+          command: ["python3", "-u", "/app/collector.py"]
+          env:
+            - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
+            - name: NODE_NAME
+              valueFrom: { fieldRef: { fieldPath: spec.nodeName } }
+          ports:
+            - { name: http, containerPort: 8081 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: app, mountPath: /app, readOnly: true }
+      volumes:
+        - name: app
+          configMap: { name: topology-page }

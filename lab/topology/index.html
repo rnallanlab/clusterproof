@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClusterProof Lab Topology</title>
+<style>
+/* Layout: summary strip, racks side by side (servers -> GPU tiles), then the wiring lanes and events. */
+:root {
+  --bg: #0e1318; --panel: #151c24; --panel2: #1b242e; --line: #283542; --ink: #e2e8ee; --muted: #8b9aa9;
+  --accent: #4cc3cc; --ok: #3fbf7f; --ok-bg: #143324; --warn: #e3b341; --warn-bg: #3a2d10;
+  --bad: #f2685c; --bad-bg: #3d1a17; --none: #5b6875;
+  --h100: #6aa9ff; --b200: #b892ff; --gb200: #ff9f5a; --nvl: #9b7bff;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans: -apple-system, "Segoe UI", Inter, Roboto, sans-serif;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f3f5f7; --panel: #ffffff; --panel2: #f6f8fa; --line: #d6dde4; --ink: #17212b; --muted: #5d6c7b;
+    --accent: #0e7c86; --ok: #1f8a4c; --ok-bg: #e2f4e9; --warn: #9a6500; --warn-bg: #fbefd6;
+    --bad: #c0392b; --bad-bg: #fbe4e1; --none: #9aa6b2; --h100: #2f6fd6; --b200: #7a4fd0; --gb200: #c4621a; --nvl: #6b4fd6;
+    color-scheme: light;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 var(--sans); }
+.wrap { max-width: 1400px; margin: 0 auto; padding: 20px 20px 48px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
+.wrap > * { min-width: 0; }  /* wide content (the wiring lanes) scrolls inside its panel instead of widening the page */
+h1 { margin: 0; font-size: 1.45rem; letter-spacing: -0.01em; }
+h2 { margin: 0 0 10px; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); font-weight: 600; }
+.mono { font-family: var(--mono); }
+.muted { color: var(--muted); }
+
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; border-bottom: 1px solid var(--line); padding-bottom: 14px; }
+header .sub { color: var(--muted); font-family: var(--mono); font-size: 0.85rem; }
+.spacer { flex: 1; }
+.live { display: inline-flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 0.82rem; color: var(--muted); }
+.live i { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 0 var(--ok); animation: pulse 2s infinite; }
+.live.stale i { background: var(--bad); animation: none; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent); } 70% { box-shadow: 0 0 0 7px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .live i { animation: none; } }
+.tag { font-family: var(--mono); font-size: 0.72rem; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+
+.banner { background: var(--bad-bg); color: var(--bad); border: 1px solid var(--bad); border-radius: 8px; padding: 8px 12px; font-family: var(--mono); font-size: 0.85rem; }
+
+.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.summary div { background: var(--panel); padding: 10px 14px; display: grid; gap: 2px; }
+.summary b { font-size: 1.55rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.summary span { color: var(--muted); font-size: 0.78rem; }
+.summary .bad b { color: var(--bad); } .summary .ok b { color: var(--ok); } .summary .warn b { color: var(--warn); }
+
+/* racks */
+.racks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr)); gap: 16px; }
+.rack { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 12px; align-content: start; }
+.rack-h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.rack-h h3 { margin: 0; font-size: 1.05rem; }
+.servers { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+
+.server { background: var(--panel2); border: 1px solid var(--line); border-left: 4px solid var(--ok); border-radius: 10px; padding: 10px 12px; display: grid; gap: 9px; }
+.server.cordoned { border-left-color: var(--bad); }
+.server.notready { border-left-color: var(--warn); }
+.srv-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.srv-h .name { font-family: var(--mono); font-weight: 600; font-size: 0.98rem; }
+.type { font-family: var(--mono); font-size: 0.72rem; font-weight: 700; padding: 1px 7px; border-radius: 5px; color: var(--bg); }
+.type.h100 { background: var(--h100); } .type.b200 { background: var(--b200); } .type.gb200 { background: var(--gb200); }
+.pill { font-family: var(--mono); font-size: 0.72rem; font-weight: 600; padding: 1px 8px; border-radius: 999px; }
+.pill.ok { color: var(--ok); background: var(--ok-bg); } .pill.bad { color: var(--bad); background: var(--bad-bg); } .pill.warn { color: var(--warn); background: var(--warn-bg); }
+.spec { font-family: var(--mono); font-size: 0.75rem; color: var(--muted); }
+
+.gpus { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.servers > * { min-width: 0; }
+.gpu { min-width: 0; overflow: hidden; border-radius: 6px; padding: 5px 6px 6px; background: var(--ok-bg); border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent); display: grid; gap: 3px; }
+.gpu.warm { background: var(--warn-bg); border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
+.gpu.hot { background: var(--bad-bg); border-color: var(--bad); }
+.gpu .top { display: flex; justify-content: space-between; gap: 4px; font-family: var(--mono); font-size: 0.64rem; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.gpu .top span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.gpu .t { font-family: var(--mono); font-weight: 700; font-size: 0.95rem; font-variant-numeric: tabular-nums; display: flex; align-items: baseline; justify-content: space-between; gap: 4px; white-space: nowrap; }
+.gpu .t .w { font-size: 0.6rem; font-weight: 400; color: var(--muted); letter-spacing: -0.02em; }
+.gpu.ok .t { color: var(--ok); } .gpu.warm .t { color: var(--warn); } .gpu.hot .t { color: var(--bad); }
+.bar { height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 12%, transparent); overflow: hidden; }
+.bar i { display: block; height: 100%; background: currentColor; }
+.gpu.ok .bar { color: var(--ok); } .gpu.warm .bar { color: var(--warn); } .gpu.hot .bar { color: var(--bad); }
+.gpu.none { background: transparent; border-style: dashed; border-color: var(--line); }
+
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; font-size: 0.72rem; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); white-space: nowrap; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--none); flex: none; }
+.dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad, .dot.missing { background: var(--bad); }
+.failing { background: var(--bad-bg); color: var(--bad); border-radius: 6px; padding: 6px 8px; font-size: 0.78rem; display: grid; gap: 3px; }
+.failing b { font-family: var(--mono); }
+.work { font-size: 0.78rem; color: var(--muted); }
+.work b { color: var(--ink); font-family: var(--mono); font-weight: 600; }
+
+.mgmt { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 8px; }
+
+/* wiring lanes */
+.lanes { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 14px; overflow-x: auto; }
+.lane { display: grid; gap: 6px; }
+.lane-h { font-size: 0.78rem; color: var(--muted); }
+.flow { display: flex; align-items: stretch; gap: 0; min-width: max-content; }
+.box { border: 1.5px solid var(--line); border-radius: 8px; padding: 7px 10px; background: var(--panel2); min-width: 118px; display: grid; gap: 2px; }
+.box.ok { border-color: color-mix(in srgb, var(--ok) 70%, transparent); } .box.warn { border-color: var(--warn); } .box.bad, .box.missing { border-color: var(--bad); background: var(--bad-bg); }
+.box .l { font-weight: 600; font-size: 0.82rem; display: flex; align-items: center; gap: 6px; }
+.box .c { font-family: var(--mono); font-size: 0.72rem; color: var(--muted); }
+.box .r { font-size: 0.7rem; color: var(--muted); }
+.arrow { align-self: center; width: 30px; height: 2px; position: relative; background: var(--ok); margin: 0 2px; }
+.arrow::after { content: ""; position: absolute; right: -1px; top: -4px; border: 5px solid transparent; border-left: 7px solid var(--ok); border-right: 0; }
+.arrow.warn { background: var(--warn); } .arrow.warn::after { border-left-color: var(--warn); }
+.arrow.bad, .arrow.missing { background: var(--bad); } .arrow.bad::after, .arrow.missing::after { border-left-color: var(--bad); }
+
+/* events */
+.events { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.ev { display: grid; grid-template-columns: 74px 130px 220px 1fr; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--line); font-size: 0.8rem; align-items: baseline; }
+.ev:last-child { border-bottom: 0; }
+.ev .when, .ev .obj, .ev .rsn { font-family: var(--mono); font-size: 0.75rem; }
+.ev .when { color: var(--muted); } .ev.Warning .rsn { color: var(--bad); }
+.ev .msg { color: var(--muted); overflow-wrap: anywhere; }
+.empty { padding: 12px; color: var(--muted); font-size: 0.85rem; }
+footer { color: var(--muted); font-size: 0.78rem; }
+
+/* topology */
+.topo { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 12px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.75rem; color: var(--muted); align-items: center; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.ln { display: inline-block; width: 26px; height: 0; border-top: 2px solid var(--ok); }
+.ln.warn { border-top-color: var(--warn); } .ln.dashed { border-top: 2px dashed var(--muted); }
+.ln.nvl { border-top: 6px solid var(--nvl); border-radius: 3px; } .ln.dotted { border-top: 2px dotted var(--accent); }
+.svgwrap { overflow-x: auto; }
+#fabric { display: block; width: 100%; min-width: 860px; height: auto; }
+#fabric text { fill: var(--ink); font-family: var(--sans); }
+#fabric .sm { font-size: 11px; fill: var(--muted); } #fabric .mono { font-family: var(--mono); }
+#fabric .srv { cursor: pointer; }
+#fabric .srv:hover rect.body, #fabric .srv.sel rect.body { stroke: var(--accent); stroke-width: 2.5; }
+.detail { border-top: 1px solid var(--line); padding-top: 12px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; }
+.detail h3 { margin: 0 0 4px; font-size: 1rem; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.detail svg { width: 100%; height: auto; max-width: 560px; }
+.detail svg text { fill: var(--ink); font-family: var(--sans); }
+.detail table { border-collapse: collapse; width: 100%; font-size: 0.78rem; }
+.detail th, .detail td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.detail th { color: var(--muted); font-weight: 600; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; }
+.detail td.mono { font-family: var(--mono); }
+.note { font-size: 0.8rem; color: var(--muted); }
+.note.warnn { color: var(--warn); }
+.server { cursor: pointer; }
+.links { font-family: var(--mono); font-size: 0.72rem; color: var(--muted); }
+@media (max-width: 900px) { .detail { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .racks { grid-template-columns: 1fr; } .ev { grid-template-columns: 64px 1fr; } .ev .rsn, .ev .msg { grid-column: 2; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1>ClusterProof GPU Lab</h1><div class="sub" id="cluster">connecting…</div></div>
+    <span class="tag">view only</span>
+    <span class="spacer"></span>
+    <span class="live" id="live"><i></i><span id="updated">–</span></span>
+  </header>
+  <div class="banner" id="banner" hidden></div>
+  <section class="summary" id="summary"></section>
+  <section><h2>Racks · servers · GPUs</h2><div class="racks" id="racks"></div></section>
+  <section><h2>Network &amp; NVLink topology</h2>
+    <div class="topo">
+      <div class="legend">
+        <span><i class="ln solid ok"></i>discovered, healthy</span><span><i class="ln solid warn"></i>partly down</span>
+        <span><i class="ln dashed"></i>declared design (not simulated)</span><span><i class="ln nvl"></i>multi-server NVLink domain</span>
+        <span><i class="ln dotted"></i>discovered InfiniBand card-to-card link</span><span class="muted">Click a server for its GPUs, NVLink and cards.</span>
+      </div>
+      <div class="svgwrap"><svg id="fabric" role="img" aria-label="Network topology"></svg></div>
+      <div id="detail" class="detail"></div>
+    </div>
+  </section>
+  <section><h2>Management node (control plane)</h2><div class="mgmt" id="mgmt"></div></section>
+  <section><h2>How it is wired · live status</h2><div class="lanes" id="lanes"></div></section>
+  <section><h2>Recent events (last 2 hours)</h2><div class="events" id="events"></div></section>
+  <footer>Data: Kubernetes API (servers, labels, cordons, NVSentinel checks, pods, events) and Prometheus (DCGM metrics from Mokka's mock GPUs). Refreshes every 3 s. GPU tiles turn amber within 10 °C of the type's hardware slowdown temperature and red at or above it.</footer>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const hhmmss = (iso) => new Date(iso).toLocaleTimeString([], { hour12: false });
+let last = null;
+
+const STATE_TEXT = { ok: "running", warn: "starting", bad: "failing", missing: "missing", none: "—" };
+
+function summary(s) {
+  const cells = [
+    [s.racks, "racks"], [s.servers, "GPU servers"],
+    [`${s.gpusReporting}/${s.gpus}`, "GPUs reporting", s.gpusReporting === s.gpus && s.gpus > 0 ? "ok" : "warn"],
+    [s.inService, "servers in service", s.inService === s.servers ? "ok" : "warn"],
+    [s.cordoned, "cordoned by NVSentinel", s.cordoned ? "bad" : "ok"],
+    [s.failingChecks, "failing GPU checks", s.failingChecks ? "bad" : "ok"],
+    [s.hottest == null ? "–" : `${s.hottest} °C`, "hottest GPU"],
+    [`${s.powerKw} kW`, "GPU power"],
+  ];
+  $("summary").innerHTML = cells.map(([v, l, c]) => `<div class="${c || ""}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+}
+
+function gpuTile(g, sd) {
+  const cls = g.temp >= sd ? "hot" : g.temp >= sd - 10 ? "warm" : "ok";
+  const pct = Math.max(4, Math.min(100, Math.round((g.temp / sd) * 100)));
+  const tip = `GPU ${g.index}: ${g.temp} °C (slowdown ${sd} °C) · ${g.power} W · util ${g.util}% · memory ${g.mem}%`;
+  return `<div class="gpu ${cls}" title="${esc(tip)}"><div class="top"><span>GPU ${g.index}</span></div>
+    <div class="t">${g.temp}°<span class="w">${g.power}W</span></div><div class="bar"><i style="width:${pct}%"></i></div></div>`;
+}
+
+function serverCard(n) {
+  const status = !n.ready ? ["warn", "Not ready", "notready"] : n.cordoned ? ["bad", "Cordoned", "cordoned"] : ["ok", "In service", ""];
+  const mem = n.gpuMemoryMiB ? `${Math.round(n.gpuMemoryMiB / 1024)} GB` : "";
+  const gpus = n.gpus.length ? n.gpus.map((g) => gpuTile(g, n.slowdownC)).join("")
+    : Array.from({ length: Math.max(n.allocatable, 8) }, () => `<div class="gpu none"><div class="top"><span>–</span></div><div class="t muted">–</div></div>`).join("");
+  const chips = n.components.map((c) => `<span class="chip" title="${esc(c.label)}: ${esc(STATE_TEXT[c.status] || c.status)}"><i class="dot ${c.status}"></i>${esc(c.label)}</span>`).join("");
+  const failing = n.failing.length ? `<div class="failing">${n.failing.map((f) => `<div><b>${esc(f.check)}</b> ${esc(f.message)}</div>`).join("")}</div>` : "";
+  const work = n.workloads.length ? n.workloads.map((w) => `<b>${esc(w.name.replace(/-[a-z0-9]+-[a-z0-9]+$/, ""))}</b> (${w.gpus} GPU, ${esc(w.phase)})`).join(", ") : "none";
+  return `<article class="server ${status[2]}" data-node="${esc(n.name)}" title="Show links for ${esc(n.short)}">
+    <div class="srv-h"><span class="name">${esc(n.short)}</span><span class="type ${esc(n.profile)}">${esc((n.profile || "?").toUpperCase())}</span>
+      <span class="pill ${status[0]}">${status[1]}</span>${n.nvsentinelState ? `<span class="pill warn" title="NVSentinel state label">${esc(n.nvsentinelState)}</span>` : ""}</div>
+    <div class="spec">${esc(n.product || "GPU type pending")}${mem ? " · " + mem : ""}${n.driver ? " · driver " + esc(n.driver) : ""} · slowdown ${n.slowdownC} °C · ${n.allocatable} GPUs schedulable</div>
+    <div class="gpus">${gpus}</div>
+    <div class="links">${linkSummary(n)}</div>
+    <div class="chips">${chips}</div>
+    ${failing}
+    <div class="work">GPU work here: ${work}</div>
+  </article>`;
+}
+
+function racks(d) {
+  const byName = Object.fromEntries(d.nodes.map((n) => [n.name, n]));
+  $("racks").innerHTML = d.racks.map((r) => {
+    const ns = r.servers.map((s) => byName[s]);
+    const gpus = ns.reduce((a, n) => a + n.allocatable, 0);
+    const types = [...new Set(ns.map((n) => (n.profile || "?").toUpperCase()))].join(" + ");
+    const bad = ns.filter((n) => n.cordoned || !n.ready).length;
+    return `<div class="rack"><div class="rack-h"><h3>Rack ${esc(r.name.toUpperCase())}</h3>
+      <span class="spec">${ns.length} servers · ${gpus} GPUs · ${esc(types)}</span>
+      <span class="pill ${bad ? "bad" : "ok"}">${bad ? `${bad} out of service` : "all in service"}</span></div>
+      <div class="servers">${ns.map(serverCard).join("")}</div></div>`;
+  }).join("") || `<div class="empty">No GPU servers found yet.</div>`;
+}
+
+function mgmt(d) {
+  const cp = d.nodes.find((n) => n.role === "control-plane");
+  const ids = ["kubernetes", "mongodb", "quarantine", "drainer", "labeler", "gpuoperator", "prometheus", "grafana"];
+  const chips = ids.filter((i) => d.services[i]).map((i) => {
+    const s = d.services[i];
+    return `<span class="chip" title="${esc(STATE_TEXT[s.status] || s.status)}"><i class="dot ${s.status}"></i>${esc(s.label)} <span class="muted mono">${s.ready}/${s.total}</span></span>`;
+  }).join("");
+  $("mgmt").innerHTML = `<div class="srv-h"><span class="name">${esc(cp ? cp.short : "control-plane")}</span>
+    <span class="pill ${cp && cp.ready ? "ok" : "warn"}">${cp && cp.ready ? "Ready" : "Not ready"}</span>
+    <span class="spec">no GPUs · runs the cluster's brain, NVSentinel's decision-makers, the datastore and monitoring · ${cp ? cp.podCount : 0} pods</span></div>
+    <div class="chips">${chips}</div>`;
+}
+
+function lanes(d) {
+  const S = d.services;
+  const box = (id, note) => {
+    const s = S[id] || { label: id, status: "missing", ready: 0, total: 0, scope: "" };
+    return { s: s.status, html: `<div class="box ${s.status}" title="${esc(note)}"><div class="l"><i class="dot ${s.status}"></i>${esc(s.label)}</div>
+      <div class="c">${s.ready}/${s.total} ${esc(s.scope === "per server" ? "servers" : "pods")}</div><div class="r">${esc(note)}</div></div>` };
+  };
+  const rank = { ok: 0, none: 1, warn: 2, bad: 3, missing: 3 };
+  const flow = (items) => items.map((b, i) => i === 0 ? b.html : `<span class="arrow ${rank[b.s] >= rank[items[i - 1].s] ? b.s : items[i - 1].s}"></span>${b.html}`).join("");
+  const lane = (title, items) => `<div class="lane"><div class="lane-h">${esc(title)}</div><div class="flow">${flow(items)}</div></div>`;
+  $("lanes").innerHTML =
+    lane("Fault handling: a GPU problem becomes a cordon and a drain", [
+      box("mokka", "fakes the NVIDIA driver (NVML)"), box("dcgm", "reads GPU health"), box("monitor", "polls DCGM, raises health events"),
+      box("connector", "stores events, sets node conditions"), box("mongodb", "shared event store"),
+      box("quarantine", "cordons the server"), box("drainer", "evicts its workloads"), box("kubernetes", "applies cordon and eviction"),
+    ]) +
+    lane("Metrics: GPU numbers for this page and Grafana", [
+      box("dcgm", "reads GPU telemetry"), box("exporter", "exposes metrics"), box("prometheus", "collects every 5 s"), box("grafana", "charts over time"),
+    ]) +
+    lane("Scheduling: Kubernetes learns how many GPUs each server has", [
+      box("mokka", "GPUs as the driver sees them"), box("deviceplugin", "advertises nvidia.com/gpu"), box("metadata", "GPU details for NVSentinel"), box("kubernetes", "places GPU workloads"),
+    ]);
+}
+
+function events(d) {
+  $("events").innerHTML = d.events.length ? d.events.map((e) => `<div class="ev ${esc(e.type)}"><span class="when">${hhmmss(e.time)}</span>
+    <span class="obj">${esc(e.kind)} ${esc(e.object)}</span><span class="rsn">${esc(e.reason)}${e.count > 1 ? " ×" + e.count : ""}</span><span class="msg">${esc(e.message)}</span></div>`).join("")
+    : `<div class="empty">No node, NVSentinel or GPU-workload events in the last 2 hours.</div>`;
+}
+
+// ---------- links and topology ----------
+// URL options (display only): ?server=worker5 preselects a server; ?only=summary,racks,topo shows just those sections.
+const params = new URLSearchParams(location.search);
+let selected = null;
+const wantServer = params.get("server");
+if (params.get("only")) {
+  const keep = params.get("only").split(",").map((s) => s.trim());
+  document.querySelectorAll(".wrap > section, .wrap > .banner").forEach((sec) => {
+    if (!keep.some((id) => sec.id === id || sec.querySelector(`#${CSS.escape(id)}`) || sec.querySelector(`.${CSS.escape(id)}`))) sec.hidden = true;
+  });
+}
+const SVGNS = "http://www.w3.org/2000/svg";
+const hcaState = (t) => !t || !t.collected || !t.hcaTotal ? "none" : t.hcaActive === t.hcaTotal ? "ok" : t.hcaActive ? "warn" : "bad";
+const isNV = (t) => t && /^NV\d+/.test(t.linkType || "");
+
+function linkSummary(n) {
+  const t = n.topo;
+  if (!t || !t.collected) return `links: ${esc((t && t.errors && t.errors[0]) || "collector not reporting yet")}`;
+  const g = t.gpus[0];
+  const nv = isNV(t) ? `NVLink ${esc(t.linkType)} · ${g ? `${g.linksUp}/${g.linksTotal} links per GPU` : ""}` : `GPU↔GPU: ${esc(t.linkType || "?")} (no NVLink reported)`;
+  const rate = t.hcas[0] && t.hcas[0].rateGbps ? `${t.hcas[0].rateGbps}G` : "";
+  const dom = t.nvlinkDomain ? " · multi-server NVLink domain" : "";
+  return `${nv} · InfiniBand ${t.hcaActive}/${t.hcaTotal} active ${rate}${dom}`;
+}
+
+function fabricView(d) {
+  const ib = (d.fabric && d.fabric.infiniband) || {};
+  const leaves = ib.leaves || [], spines = ib.spines || [];
+  const byName = Object.fromEntries(d.nodes.map((n) => [n.name, n]));
+  const W = 1200, colW = W / Math.max(1, d.racks.length);
+  const Y = { spine: 46, leaf: 150, srv: 270, dom: 340, ib: 382 };
+  const pos = {};
+  let s = "";
+  const line = (x1, y1, x2, y2, cls, extra = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${cls}" ${extra}/>`;
+  const C = { ok: "var(--ok)", warn: "var(--warn)", bad: "var(--bad)", none: "var(--none)" };
+
+  // rack backgrounds
+  d.racks.forEach((r, i) => { s += `<rect x="${i * colW + 8}" y="${Y.leaf - 34}" width="${colW - 16}" height="${Y.dom - Y.leaf + 50}" rx="12" fill="color-mix(in srgb, var(--ink) 3%, transparent)" stroke="var(--line)"/>
+    <text x="${i * colW + 22}" y="${Y.leaf - 14}" class="sm">RACK ${esc(r.name.toUpperCase())}</text>`; });
+
+  const spineX = spines.map((_, i) => W / 2 + (i - (spines.length - 1) / 2) * 220);
+  const leafX = {};
+  d.racks.forEach((r, i) => { leafX[r.name] = i * colW + colW / 2; });
+
+  // declared: spine <-> leaf
+  spines.forEach((sp, si) => leaves.forEach((lf) => { if (leafX[lf.rack] != null) s += line(spineX[si], Y.spine + 18, leafX[lf.rack], Y.leaf - 16, "", `stroke="var(--muted)" stroke-width="1.6" stroke-dasharray="6 5"`); }));
+
+  // servers per rack
+  d.racks.forEach((r, i) => {
+    const n = r.servers.length, step = (colW - 40) / n;
+    r.servers.forEach((name, j) => { pos[name] = { x: i * colW + 20 + step * (j + 0.5), y: Y.srv }; });
+  });
+
+  // leaf <-> server (cable declared, card state discovered)
+  d.racks.forEach((r) => {
+    const lx = leafX[r.name];
+    r.servers.forEach((name) => {
+      const n = byName[name], p = pos[name], st = hcaState(n.topo);
+      const t = n.topo || {};
+      const label = t.collected ? `${t.hcaTotal}×${(t.hcas[0] && t.hcas[0].rateGbps) || "?"}G · ${t.hcaActive}/${t.hcaTotal} up` : "no data";
+      s += line(lx, Y.leaf + 16, p.x, p.y - 24, "", `stroke="${C[st]}" stroke-width="${st === "none" ? 1.5 : 3}" ${st === "none" ? 'stroke-dasharray="4 4"' : ""}`);
+      s += `<text x="${p.x}" y="${p.y - 32}" text-anchor="middle" class="sm mono" font-size="10" paint-order="stroke" stroke="var(--panel)" stroke-width="4">${esc(label)}</text>`;
+    });
+  });
+
+  // discovered InfiniBand card-to-card links (arcs below servers)
+  (d.links.ibPeers || []).forEach((e) => {
+    const a = pos[d.nodes.find((n) => n.short === e.a)?.name], b = pos[d.nodes.find((n) => n.short === e.b)?.name];
+    if (!a || !b) return;
+    // Arc below the NVLink band so both stay visible.
+    const mx = (a.x + b.x) / 2, base = Y.dom + 14, dip = Y.ib - base;
+    s += `<path d="M${a.x - 30} ${a.y + 24} L${a.x - 30} ${base} Q${mx} ${base + dip * 2} ${b.x + 30} ${base} L${b.x + 30} ${b.y + 24}" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="2 4"><title>${esc(e.a)} ↔ ${esc(e.b)}: ${e.links} discovered InfiniBand links, ${e.active} active</title></path>
+      <text x="${mx}" y="${Y.ib + 14}" text-anchor="middle" class="sm" font-size="10" style="fill:var(--accent)">InfiniBand: ${e.links} discovered link${e.links > 1 ? "s" : ""} ${esc(e.a)} ↔ ${esc(e.b)} (${e.active} active)</text>`;
+  });
+
+  // multi-server NVLink domains
+  (d.links.nvlinkDomains || []).forEach((dm) => {
+    const ps = dm.servers.map((sh) => pos[d.nodes.find((n) => n.short === sh)?.name]).filter(Boolean);
+    if (ps.length < 1) return;
+    const x1 = Math.min(...ps.map((p) => p.x)) - 70, x2 = Math.max(...ps.map((p) => p.x)) + 70;
+    const [uuid, clique] = dm.id.split("/");
+    s += `<rect x="${x1}" y="${Y.dom - 10}" width="${x2 - x1}" height="20" rx="10" fill="var(--nvl)" opacity="0.85"/>
+      <text x="${(x1 + x2) / 2}" y="${Y.dom + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff" style="fill:#fff">NVLink domain …${esc(uuid.slice(-4))} · clique ${esc(clique)} · ${ps.length} servers</text>`;
+    ps.forEach((p) => { s += line(p.x, p.y + 24, p.x, Y.dom - 10, "", `stroke="var(--nvl)" stroke-width="5"`); });
+  });
+
+  // spines and leaves (declared)
+  spines.forEach((sp, i) => { s += `<g><title>${esc(sp.model)} · ${esc(sp.speed)} · declared</title><rect x="${spineX[i] - 92}" y="${Y.spine - 18}" width="184" height="36" rx="8" fill="var(--panel2)" stroke="var(--muted)" stroke-dasharray="5 4"/>
+    <text x="${spineX[i]}" y="${Y.spine - 1}" text-anchor="middle" font-weight="700" font-size="12.5">${esc(sp.name)}</text>
+    <text x="${spineX[i]}" y="${Y.spine + 12}" text-anchor="middle" class="sm" font-size="10">spine · declared · ${esc(sp.speed)}</text></g>`; });
+  leaves.forEach((lf) => { const x = leafX[lf.rack]; if (x == null) return;
+    s += `<g><title>${esc(lf.model)} · ${esc(lf.ports)} ports · declared</title><rect x="${x - 80}" y="${Y.leaf - 16}" width="160" height="32" rx="8" fill="var(--panel2)" stroke="var(--muted)" stroke-dasharray="5 4"/>
+    <text x="${x}" y="${Y.leaf - 1}" text-anchor="middle" font-weight="700" font-size="12">${esc(lf.name)}</text>
+    <text x="${x}" y="${Y.leaf + 11}" text-anchor="middle" class="sm" font-size="9.5">leaf · declared</text></g>`; });
+
+  // server nodes (discovered)
+  Object.entries(pos).forEach(([name, p]) => {
+    const n = byName[name], st = !n.ready ? "warn" : n.cordoned ? "bad" : "ok";
+    const prof = (n.profile || "").toLowerCase();
+    s += `<g class="srv ${selected === name ? "sel" : ""}" data-node="${esc(name)}"><title>${esc(n.short)} · ${esc(n.product)} · ${linkSummary(n).replace(/<[^>]+>/g, "")}</title>
+      <rect class="body" x="${p.x - 64}" y="${p.y - 24}" width="128" height="48" rx="9" fill="var(--panel2)" stroke="${C[st]}" stroke-width="1.8"/>
+      <rect x="${p.x - 64}" y="${p.y - 24}" width="6" height="48" rx="3" fill="var(--${prof || "none"})"/>
+      <text x="${p.x - 50}" y="${p.y - 5}" font-weight="700" font-size="12.5" class="mono">${esc(n.short)}</text>
+      <text x="${p.x - 50}" y="${p.y + 11}" class="sm" font-size="10.5">${esc((n.profile || "").toUpperCase())} · ${n.allocatable} GPUs${n.cordoned ? " · CORDONED" : ""}</text></g>`;
+  });
+
+  const svg = $("fabric");
+  svg.setAttribute("viewBox", `0 0 ${W} ${Y.ib + 30}`);
+  svg.innerHTML = s;
+}
+
+function detail(d) {
+  const gpuServers = d.nodes.filter((n) => n.role === "gpu-server");
+  if (!selected && wantServer) selected = gpuServers.find((n) => n.short === wantServer)?.name || null;
+  if (!selected || !gpuServers.find((n) => n.name === selected)) selected = gpuServers[0]?.name || null;
+  const n = gpuServers.find((x) => x.name === selected);
+  if (!n) { $("detail").innerHTML = ""; return; }
+  const t = n.topo || {};
+  if (!t.collected) { $("detail").innerHTML = `<div class="note">${esc(n.short)}: ${esc((t.errors || ["no collector data yet"]).join("; "))}</div>`; return; }
+  const gpus = t.gpus, N = gpus.length || 1, nv = isNV(t);
+  const W = 520, H = 330, cx = W / 2, cy = H / 2 + 6, R = 122;
+  const hub = nv ? (n.profile === "gb200" ? "NVSwitch ×4 (this tray)" : "NVSwitch fabric") : "PCIe switch";
+  let s = "";
+  // NUMA shading
+  const numas = [...new Set(gpus.map((g) => g.numa))].filter((x) => x !== "");
+  if (numas.length > 1) numas.forEach((nm, i) => {
+    const a0 = (i / numas.length) * 2 * Math.PI - Math.PI / 2 - Math.PI / N, a1 = ((i + 1) / numas.length) * 2 * Math.PI - Math.PI / 2 - Math.PI / N;
+    const big = a1 - a0 > Math.PI ? 1 : 0, rr = R + 42;
+    s += `<path d="M${cx} ${cy} L${cx + rr * Math.cos(a0)} ${cy + rr * Math.sin(a0)} A${rr} ${rr} 0 ${big} 1 ${cx + rr * Math.cos(a1)} ${cy + rr * Math.sin(a1)} Z" fill="color-mix(in srgb, var(--accent) ${i % 2 ? 4 : 9}%, transparent)"/>
+      <text x="${cx + (rr - 12) * Math.cos((a0 + a1) / 2)}" y="${cy + (rr - 12) * Math.sin((a0 + a1) / 2)}" text-anchor="middle" font-size="10" style="fill:var(--muted)">NUMA ${esc(nm)}</text>`;
+  });
+  gpus.forEach((g, i) => {
+    const a = (i / N) * 2 * Math.PI - Math.PI / 2, x = cx + R * Math.cos(a), y = cy + R * Math.sin(a);
+    const st = !nv ? "none" : g.linksTotal && g.linksUp === g.linksTotal ? "ok" : g.linksUp ? "warn" : "bad";
+    const col = { ok: "var(--ok)", warn: "var(--warn)", bad: "var(--bad)", none: "var(--muted)" }[st];
+    s += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="${col}" stroke-width="${nv ? 4 : 1.5}" ${nv ? "" : 'stroke-dasharray="4 4"'}/>`;
+    s += `<g><title>GPU ${g.index}: ${nv ? `${g.linksUp}/${g.linksTotal} NVLinks up${g.gbps ? `, ${g.gbps} GB/s each` : ""}` : `linked over ${esc(t.linkType)}`}${g.domain ? ` · domain ${esc(g.domain)}` : ""}</title>
+      <circle cx="${x}" cy="${y}" r="25" fill="var(--panel)" stroke="${col}" stroke-width="2"/>
+      <text x="${x}" y="${y - 2}" text-anchor="middle" font-weight="700" font-size="12">GPU ${g.index}</text>
+      <text x="${x}" y="${y + 11}" text-anchor="middle" font-size="9.5" style="fill:var(--muted)">${nv ? `${g.linksUp}/${g.linksTotal}` : esc(t.linkType)}</text></g>`;
+  });
+  s += `<rect x="${cx - 70}" y="${cy - 20}" width="140" height="40" rx="9" fill="${nv ? "var(--nvl)" : "var(--panel2)"}" stroke="${nv ? "none" : "var(--muted)"}"/>
+    <text x="${cx}" y="${cy + 4}" text-anchor="middle" font-weight="700" font-size="11.5" style="fill:${nv ? "#fff" : "var(--ink)"}">${esc(hub)}</text>`;
+  if (t.nvlinkDomain) s += `<text x="${cx}" y="${H - 6}" text-anchor="middle" font-size="11" style="fill:var(--nvl)">NVLink continues to the other servers in domain …${esc(t.nvlinkDomain.split("/")[0].slice(-4))}</text>`;
+
+  const g0 = gpus[0] || {};
+  const notes = [];
+  if (nv) notes.push(`Every GPU reaches every other GPU over <b>${esc(t.linkType)}</b>: ${g0.linksTotal} NVLinks per GPU${g0.gbps ? `, ${g0.gbps} GB/s each (~${Math.round(g0.gbps * g0.linksTotal)} GB/s per GPU, one direction)` : ""}.`);
+  else notes.push(`<span class="note warnn">Mokka's ${esc((n.profile || "").toUpperCase())} profile reports GPU-to-GPU links as <b>${esc(t.linkType || "?")}</b> (PCIe), with no NVLink. A real ${esc((n.profile || "").toUpperCase())} server has NVLink; this is a gap in the mock.</span>`);
+  if (t.nvlinkDomain) notes.push(`GPUs report NVLink domain <span class="mono">${esc(t.nvlinkDomain)}</span> (cluster UUID / clique): NVLink spans servers, as in a GB200 NVL72 rack.`);
+  notes.push(`Discovered by this server's collector at ${t.collectedAt ? hhmmss(t.collectedAt) : "?"}${t.errors && t.errors.length ? ` · <span class="note warnn">${esc(t.errors.join("; "))}</span>` : ""}.`);
+
+  const rows = t.hcas.map((h, i) => `<tr><td class="mono">${esc(h.name)}</td><td>GPU ${i < N ? gpus[i].index : "–"}</td>
+    <td><i class="dot ${h.state === "Active" ? "ok" : "bad"}"></i> ${esc(h.state)}</td><td class="mono">${esc(h.rateGbps || "?")} Gb/s</td><td class="mono">${esc(h.phys || "")}</td></tr>`).join("");
+  $("detail").innerHTML = `<div><h3><span class="mono">${esc(n.short)}</span><span class="type ${esc(n.profile)}">${esc((n.profile || "").toUpperCase())}</span>
+      <span class="spec">${esc(n.product)} · rack ${esc((n.rack || "").toUpperCase())}</span></h3>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="GPU interconnect for ${esc(n.short)}">${s}</svg></div>
+    <div style="display:grid;gap:10px;align-content:start">
+      <div class="note">${notes.join("<br>")}</div>
+      <table><thead><tr><th>InfiniBand card</th><th>Paired with</th><th>State</th><th>Rate</th><th>Physical</th></tr></thead><tbody>${rows || `<tr><td colspan="5" class="muted">No cards reported</td></tr>`}</tbody></table>
+      <div class="note">Cards are paired one per GPU in order (Mokka profile: one HCA per GPU). Cable to <b>ib-leaf-${esc(n.rack)}</b> is declared, not simulated.</div>
+    </div>`;
+}
+
+document.addEventListener("click", (ev) => {
+  const el = ev.target.closest("[data-node]");
+  if (!el || !last) return;
+  selected = el.getAttribute("data-node");
+  fabricView(last); detail(last);
+  if (el.closest(".rack")) $("detail").scrollIntoView({ behavior: "smooth", block: "nearest" });
+});
+
+function render(d) {
+  $("cluster").textContent = `${d.cluster} · ${d.summary.racks} racks · ${d.summary.servers} GPU servers · ${d.summary.gpus} GPUs`;
+  summary(d.summary); racks(d);
+  if (d.links) { fabricView(d); detail(d); }
+  mgmt(d); lanes(d); events(d);
+  $("banner").hidden = d.prometheusUp; if (!d.prometheusUp) $("banner").textContent = "Prometheus is not answering: GPU numbers are missing; server and NVSentinel status are still live.";
+}
+
+async function tick() {
+  try {
+    const r = await fetch("/api/state", { cache: "no-store" });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || r.statusText);
+    last = d; render(d);
+    $("live").classList.remove("stale"); $("updated").textContent = "live · " + hhmmss(d.generatedAt);
+  } catch (err) {
+    $("live").classList.add("stale");
+    $("updated").textContent = last ? "stale · last " + hhmmss(last.generatedAt) : "not connected";
+    $("banner").hidden = false; $("banner").textContent = "Can't reach the lab API: " + err.message;
+  }
+}
+tick(); setInterval(tick, 3000);
+</script>
+</body>
+</html>

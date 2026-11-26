@@ -1,0 +1,35 @@
+# macOS
+.DS_Store
+._*
+
+# Office lock / temp files
+~$*
+*.tmp
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# Env / secrets
+.env
+.env.*
+
+# Generated reports
+reports/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+
+# Doc exports: the Markdown in docs/ is the source of truth
+*.pdf
+*.docx
+exports/

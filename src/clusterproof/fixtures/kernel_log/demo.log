@@ -1,0 +1,2 @@
+[   12.733514] NVRM: loading NVIDIA UNIX x86_64 Kernel Module  550.54.15  Tue Mar  5 22:23:56 UTC 2024
+[ 4410.270113] NVRM: Xid (PCI:0000:2a:00): 74, pid=19441, name=python, NVLink: fatal error detected on link 3(0x10000, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0)

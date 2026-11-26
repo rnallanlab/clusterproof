@@ -1,0 +1,15 @@
+{
+  "_comment": "DECLARED network design for the lab. Mokka simulates GPUs, NVLink and InfiniBand cards (HCAs) but no InfiniBand switches, cables or switch ports, so this file states the intended switch layer. The page draws these items dashed and labelled 'declared'; everything else comes from the cluster and the topology collectors ('discovered').",
+  "infiniband": {
+    "design": "Two-tier leaf-spine (fat tree), NDR 400 Gb/s",
+    "spines": [
+      { "name": "ib-spine-1", "model": "Quantum-2 QM9700", "ports": 64, "speed": "NDR 400G" }
+    ],
+    "leaves": [
+      { "name": "ib-leaf-a", "rack": "a", "model": "Quantum-2 QM9700", "ports": 64, "uplinks": 16, "speed": "NDR 400G" },
+      { "name": "ib-leaf-b", "rack": "b", "model": "Quantum-2 QM9700", "ports": 64, "uplinks": 16, "speed": "NDR 400G" },
+      { "name": "ib-leaf-c", "rack": "c", "model": "Quantum-2 QM9700", "ports": 64, "uplinks": 8, "speed": "NDR 400G" }
+    ],
+    "cabling": "Every InfiniBand card (HCA) in a server connects to its rack's leaf; every leaf connects to every spine."
+  }
+}

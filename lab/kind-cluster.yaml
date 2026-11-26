@@ -1,0 +1,47 @@
+# kind ("Kubernetes in Docker") cluster for ClusterProof: each node is a Docker
+# container running kubelet + containerd.
+#   control-plane : API server, scheduler, etcd; also NVSentinel's pipeline and monitoring
+#   rack a        : worker, worker2  -> Mokka mock H100 servers (8 GPUs each)
+#   rack b        : worker3, worker4 -> Mokka mock B200 servers (8 GPUs each)
+#   rack c        : worker5, worker6 -> Mokka mock GB200 servers (4 GPUs each), one
+#                   multi-node NVLink domain (see mokka-values-gb200.yaml)
+# Racks and GPU types are node labels (lab.clusterproof/rack, lab.clusterproof/mock-gpu);
+# rebuild.sh installs one Mokka release per GPU type, pinned by the mock-gpu label.
+# Node image pinned to v1.35.0: the version Mokka's NVSentinel guide is tested on
+# with GPU Operator v26.7.3.
+# Build everything: lab/rebuild.sh (from the repo root)
+# Delete:           kind delete cluster --name clusterproof-demo-cluster
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.35.0
+    # Grafana's NodePort (30300) published on this Mac only, as http://localhost:3000
+    # Lab topology page's NodePort (30301) published as http://localhost:3001
+    extraPortMappings:
+      - containerPort: 30300
+        hostPort: 3000
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+      - containerPort: 30301
+        hostPort: 3001
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+  - role: worker
+    image: kindest/node:v1.35.0
+    labels: { lab.clusterproof/rack: a, lab.clusterproof/mock-gpu: h100 }
+  - role: worker
+    image: kindest/node:v1.35.0
+    labels: { lab.clusterproof/rack: a, lab.clusterproof/mock-gpu: h100 }
+  - role: worker
+    image: kindest/node:v1.35.0
+    labels: { lab.clusterproof/rack: b, lab.clusterproof/mock-gpu: b200 }
+  - role: worker
+    image: kindest/node:v1.35.0
+    labels: { lab.clusterproof/rack: b, lab.clusterproof/mock-gpu: b200 }
+  - role: worker
+    image: kindest/node:v1.35.0
+    labels: { lab.clusterproof/rack: c, lab.clusterproof/mock-gpu: gb200 }
+  - role: worker
+    image: kindest/node:v1.35.0
+    labels: { lab.clusterproof/rack: c, lab.clusterproof/mock-gpu: gb200 }

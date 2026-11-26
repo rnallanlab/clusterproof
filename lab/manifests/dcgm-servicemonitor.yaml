@@ -1,0 +1,16 @@
+# Tells Prometheus to scrape GPU Operator's dcgm-exporter (Mokka's mock GPUs) every 5s.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: nvidia-dcgm-exporter
+  namespace: gpu-operator
+spec:
+  selector:
+    matchLabels:
+      app: nvidia-dcgm-exporter
+  namespaceSelector:
+    matchNames: [gpu-operator]
+  endpoints:
+    - port: gpu-metrics
+      interval: 5s
+      honorLabels: true

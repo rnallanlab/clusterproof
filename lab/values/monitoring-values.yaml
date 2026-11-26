@@ -1,0 +1,58 @@
+# kube-prometheus-stack values for clusterproof-demo-cluster (local lab only).
+# Everything is pinned to the control-plane: NVSentinel cordons and drains GPU
+# workers, and the dashboard must stay up while it does.
+x-cp: &cp
+  nodeSelector:
+    node-role.kubernetes.io/control-plane: ""
+  tolerations:
+    - key: node-role.kubernetes.io/control-plane
+      operator: Exists
+      effect: NoSchedule
+
+alertmanager:
+  enabled: false
+
+prometheusOperator:
+  <<: *cp
+  admissionWebhooks:
+    patch:
+      <<: *cp
+
+prometheus:
+  prometheusSpec:
+    <<: *cp
+    scrapeInterval: 10s
+    evaluationInterval: 10s
+    retention: 2d
+    # Pick up ServiceMonitors from any namespace, not only this release's.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    resources:
+      requests: { cpu: 100m, memory: 400Mi }
+      limits: { memory: 1200Mi }
+
+kube-state-metrics:
+  <<: *cp
+  # Export NVSentinel's node state label and the GPU model as metric labels.
+  metricLabelsAllowlist:
+    - nodes=[dgxc.nvidia.com/nvsentinel-state,nvidia.com/gpu.product,nvidia.com/gpu.count]
+
+grafana:
+  <<: *cp
+  # Fixed NodePort, published on this Mac as http://localhost:3000 by kind's
+  # extraPortMappings (kind-cluster.yaml). kubectl port-forward stalled under a 5 s refresh.
+  service:
+    type: NodePort
+    nodePort: 30300
+  # Local lab: anyone who can reach the port-forward on this Mac can view.
+  grafana.ini:
+    auth.anonymous:
+      enabled: true
+      org_role: Viewer
+    dashboards:
+      default_home_dashboard_path: /tmp/dashboards/clusterproof-gpu-lab.json
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      searchNamespace: ALL

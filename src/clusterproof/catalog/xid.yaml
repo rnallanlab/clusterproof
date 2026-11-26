@@ -1,0 +1,48 @@
+# NVIDIA Xid codes ClusterProof acts on, and how sure a single occurrence makes us.
+# Reference: https://docs.nvidia.com/deploy/xid-errors/index.html
+# status: confirmed = hardware fault, act before use; likely = investigate.
+codes:
+  48:
+    meaning: Uncorrectable (double-bit) memory error
+    status: confirmed
+    next_step: Drain this GPU and open an RMA (return to vendor) with its UUID; uncorrectable memory errors corrupt results silently.
+  63:
+    meaning: Memory row remapped after an error
+    status: likely
+    next_step: Check remapped rows with `nvidia-smi -q -d ROW_REMAPPER` and reset the GPU to apply the remap; repeated events mean the memory is failing.
+  64:
+    meaning: Memory row remapping failed
+    status: confirmed
+    next_step: Drain this GPU and open an RMA; it can no longer fence off bad memory.
+  74:
+    meaning: NVLink error
+    status: likely
+    next_step: Run NVLink bandwidth tests between this GPU and its peers and check the link error counters (`nvidia-smi nvlink -e`); reseat if errors repeat.
+  79:
+    meaning: GPU has fallen off the bus
+    status: confirmed
+    next_step: Drain the node, then reseat or replace the GPU and check its power and PCIe riser; it stopped responding to the system.
+  92:
+    meaning: High rate of single-bit memory errors
+    status: likely
+    next_step: Watch corrected ECC counts over a few hours; a rising rate is an early sign of failing memory.
+  94:
+    meaning: Contained memory error (one application affected)
+    status: likely
+    next_step: Reset the GPU, then run `dcgmi diag -r 3`; repeated events point to failing memory.
+  95:
+    meaning: Uncontained memory error (all work on the GPU affected)
+    status: confirmed
+    next_step: Drain this GPU, reset it and run `dcgmi diag -r 4`; open an RMA if the error repeats.
+  119:
+    meaning: GPU System Processor (GSP) timed out
+    status: likely
+    next_step: Reset the GPU and check the driver and firmware versions against NVIDIA's known issues.
+  120:
+    meaning: GPU System Processor (GSP) error
+    status: likely
+    next_step: Reset the GPU and check the driver and firmware versions against NVIDIA's known issues.
+
+# Usually caused by the program running on the GPU (a crash or bad memory access), not the
+# hardware. Ignored, because they appear whenever a job fails.
+application_codes: [13, 31, 43, 45]

@@ -1,0 +1,15 @@
+# Extra nvml-mock values for the GB200 release (rack C). rebuild.sh adds
+# values/mokka-values-<profile>.yaml automatically when it exists.
+# Puts both GB200 servers in one multi-node NVLink domain (one clique), as in a real
+# GB200 NVL72 rack: each GPU then reports this cluster UUID and clique ID through NVML
+# (nvidia-smi: fabric.clusterUuid / fabric.cliqueId).
+topology:
+  enabled: true
+  domains:
+    - name: rack-c-nvlink
+      uuid: "00000000-0000-0000-0000-0000000000c1"
+      cliques:
+        - id: 0
+          nodes:
+            - clusterproof-demo-cluster-worker5
+            - clusterproof-demo-cluster-worker6

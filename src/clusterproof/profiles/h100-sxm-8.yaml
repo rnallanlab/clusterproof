@@ -1,0 +1,10 @@
+name: h100-sxm-8
+description: 8x NVIDIA H100 SXM (80 GB) per node
+gpu_count: 8
+gpu_model_contains: H100
+# The driver version this cluster is supposed to run; every node must match.
+driver_version: "550.54.15"
+# Above this, sustained work starts to throttle.
+max_temperature_c: 85
+# H100 SXM is rated at 700 W; a lower cap quietly costs performance.
+min_power_limit_w: 700

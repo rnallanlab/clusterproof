@@ -1,0 +1,6 @@
+description: Four healthy 8x H100 nodes, the Phase 1 gate's simulated cluster.
+nodes:
+  node-01: healthy
+  node-02: healthy
+  node-03: healthy
+  node-04: healthy
